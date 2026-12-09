@@ -1,5 +1,5 @@
-// SCAF: compact transparent head-locked OpenXR HUD with smoothed attitude.
-// Adapted to the OpenXR-Layer-Template integration, Windows x64 / D3D11.
+// SCAF VR-006: kt / Mach / direct G display / conventional moving horizon.
+// Adapted to the VR-003 OpenXR-Layer-Template integration, Windows x64 / D3D11.
 // No network call is allowed to block the DCS OpenXR frame thread.
 #pragma once
 
@@ -44,9 +44,25 @@ struct WireDataV2 {
 #pragma pack(pop)
 static_assert(sizeof(WireDataV2) == 32, "SCAF SHD2 packet layout must be 32 bytes");
 
+#pragma pack(push, 1)
+struct WireDataV3 {
+    char magic[4];
+    std::uint32_t sequence;
+    std::int32_t speedKt;
+    std::int32_t altitudeM;
+    std::int32_t fuelKg;
+    std::int32_t normalGCentis;
+    std::int32_t pitchCentideg;
+    std::int32_t bankCentideg;
+    std::int32_t machMillis;
+};
+#pragma pack(pop)
+static_assert(sizeof(WireDataV3) == 36, "SCAF SHD3 packet layout must be 36 bytes");
+
 struct LiveData {
     bool fresh{false};
-    std::int32_t speedKmh{kMissing};
+    std::int32_t speedKt{kMissing};
+    std::int32_t machMillis{kMissing};
     std::int32_t altitudeM{kMissing};
     std::int32_t fuelKg{kMissing};
     std::int32_t normalGCentis{kMissing};
@@ -91,24 +107,40 @@ public:
                     break;
                 }
                 if (size != static_cast<int>(sizeof(WireData)) &&
-                    size != static_cast<int>(sizeof(WireDataV2))) continue;
+                    size != static_cast<int>(sizeof(WireDataV2)) &&
+                    size != static_cast<int>(sizeof(WireDataV3))) continue;
                 WireData next{};
                 std::memcpy(&next, buffer.data(), sizeof(next));
                 const bool v1 = size == sizeof(WireData) && std::memcmp(next.magic, "SHD1", 4) == 0;
                 const bool v2 = size == sizeof(WireDataV2) && std::memcmp(next.magic, "SHD2", 4) == 0;
-                if (!v1 && !v2) continue;
+                const bool v3 = size == sizeof(WireDataV3) && std::memcmp(next.magic, "SHD3", 4) == 0;
+                if (!v1 && !v2 && !v3) continue;
                 last_.pitchCentideg = kMissing;
                 last_.bankCentideg = kMissing;
+                last_.machMillis = kMissing;
                 if (v2) {
                     WireDataV2 extended{};
                     std::memcpy(&extended, buffer.data(), sizeof(extended));
                     last_.pitchCentideg = extended.pitchCentideg;
                     last_.bankCentideg = extended.bankCentideg;
                 }
-                last_.speedKmh = next.speedKmh;
+                // Legacy SHD1/SHD2 speed is km/h; SHD3 uses knots.
+                last_.speedKt = next.speedKmh == kMissing ? kMissing :
+                    static_cast<std::int32_t>(std::lround(next.speedKmh * 0.539956803f));
                 last_.altitudeM = next.altitudeM;
                 last_.fuelKg = next.fuelKg;
                 last_.normalGCentis = next.normalGCentis;
+                if (v3) {
+                    WireDataV3 extended{};
+                    std::memcpy(&extended, buffer.data(), sizeof(extended));
+                    last_.speedKt = extended.speedKt;
+                    last_.altitudeM = extended.altitudeM;
+                    last_.fuelKg = extended.fuelKg;
+                    last_.normalGCentis = extended.normalGCentis;
+                    last_.pitchCentideg = extended.pitchCentideg;
+                    last_.bankCentideg = extended.bankCentideg;
+                    last_.machMillis = extended.machMillis;
+                }
                 lastUpdate_ = std::chrono::steady_clock::now();
                 everReceived_ = true;
             }
@@ -207,6 +239,41 @@ inline void Stroke(ID3D11DeviceContext1* context, ID3D11RenderTargetView* target
     }
 }
 
+// Fixed-point display: value is scaled by 100 for G, by 1000 for Mach.
+// This draws the decimal separator instead of exposing a raw x100 multiplier.
+inline void DrawFixed(ID3D11DeviceContext1* context, ID3D11RenderTargetView* target,
+                      int x, int y, std::int32_t scaled, int decimals, int totalDigits,
+                      bool available, int width, int height, const float (&color)[4]) {
+    const bool valid = available && scaled != kMissing && scaled > -1000000 && scaled < 1000000;
+    if (!valid) {
+        DrawNumber(context, target, x, y, kMissing, totalDigits, false, false, width, height, color);
+        return;
+    }
+    const bool negative = scaled < 0;
+    if (negative) Digit(context, target, x - 20, y, -1, 15, 25, width, height, color);
+    const std::int32_t absVal = negative ? -scaled : scaled;
+    // Guard against unexpected inputs; a 3-digit G display shows up to 9.99 G.
+    std::int32_t magnitude = (std::min)(absVal, totalDigits == 3 ? 999 : 9999);
+    DrawNumber(context, target, x, y, magnitude, totalDigits, false, true, width, height, color);
+    const int wholeDigits = totalDigits - decimals;
+    const int decimalX = x + wholeDigits * 31 - 6;
+    Rect(context, target, decimalX, y + 34, 5, 5, width, height, color);
+}
+
+// Compact letter labels drawn directly with 2px strokes, no font dependency.
+inline void Glyph(ID3D11DeviceContext1* ctx, ID3D11RenderTargetView* tgt,
+                  char glyph, int x, int y, int w, int h, const float (&color)[4]) {
+    auto line = [&](int ax, int ay, int bx, int by) {
+        Stroke(ctx, tgt, x+ax, y+ay, x+bx, y+by, w, h, color, 2);
+    };
+    switch (glyph) {
+    case 'K': line(0,0,0,12); line(0,6,9,0); line(0,6,9,12); break;
+    case 'T': line(0,0,9,0); line(4,0,4,12); break;
+    case 'M': line(0,12,0,0); line(0,0,5,6); line(5,6,10,0); line(10,0,10,12); break;
+    case 'G': line(10,2,7,0); line(7,0,1,0); line(1,0,0,11); line(0,11,10,12); line(10,12,10,6); line(10,6,5,6); break;
+    }
+}
+
 inline void DrawHud(ID3D11DeviceContext1* context, ID3D11RenderTargetView* target,
                     int width, int height) {
     static LocalReceiver receiver;
@@ -226,11 +293,18 @@ inline void DrawHud(ID3D11DeviceContext1* context, ID3D11RenderTargetView* targe
     const int right = (std::min)(width - 119, cx + 110);
     const int top = (std::max)(18, cy - 127);
     const int bottom = (std::min)(height - 60, cy + 89);
-    DrawNumber(context, target, left, top, data.speedKmh, 3, false, data.fresh, width, height, cyan);
+    DrawNumber(context, target, left, top, data.speedKt, 3, false, data.fresh, width, height, cyan);
+    Glyph(context, target, 'K', left + 102, top + 13, width, height, dim);
+    Glyph(context, target, 'T', left + 115, top + 13, width, height, dim);
     DrawNumber(context, target, right, top, data.altitudeM, 4, true, data.fresh, width, height, cyan);
+    Glyph(context, target, 'M', right - 18, top + 13, width, height, dim);
+    DrawFixed(context, target, right, top + 58, data.machMillis, 3, 4, data.fresh, width, height, dim);
+    Glyph(context, target, 'M', right - 18, top + 72, width, height, dim);
     DrawNumber(context, target, left, bottom, data.fuelKg, 4, false, data.fresh, width, height, dim);
-    DrawNumber(context, target, right + 16, bottom, data.normalGCentis, 3, true, data.fresh, width, height, cyan);
-    Rect(context, target, right + 71, bottom + 33, 5, 5, width, height, cyan);
+    DrawFixed(context, target, right + 16, bottom, data.normalGCentis, 2, 3, data.fresh, width, height, cyan);
+    Glyph(context, target, 'G', right + 113, bottom + 13, width, height, dim);
+    Glyph(context, target, 'K', left + 131, bottom + 13, width, height, dim);
+    Glyph(context, target, 'G', left + 144, bottom + 13, width, height, dim);
 
     // Short instrument brackets (unobtrusive labels substitute until font rendering is added).
     Stroke(context, target, left, top - 10, left + 58, top - 10, width, height, dim);
@@ -271,7 +345,7 @@ inline void DrawHud(ID3D11DeviceContext1* context, ID3D11RenderTargetView* targe
                 smooth.pitchDeg = targetPitchDeg;
                 smooth.bankRad = targetBankRad;
             } else {
-                constexpr float kTimeConstantSeconds = 0.13f;
+                constexpr float kTimeConstantSeconds = 0.045f;
                 const float alpha = 1.0f - std::exp(-dt / kTimeConstantSeconds);
                 smooth.pitchDeg += alpha * (targetPitchDeg - smooth.pitchDeg);
                 // Wrap shortest angular path across +/-180 deg.
@@ -280,10 +354,11 @@ inline void DrawHud(ID3D11DeviceContext1* context, ID3D11RenderTargetView* targe
             }
         }
         smooth.lastFrame = now;
+        // Nose-up => perceived horizon moves down; with downward-positive screen Y.
         const float offset = (std::max)(-52.0f, (std::min)(52.0f, smooth.pitchDeg * 2.2f));
-        // SCAF bank cue convention: line tilts toward the aircraft bank (user-tested direction).
-        // This is a bank cue, not a geographically stabilized artificial horizon.
-        const float sine = std::sin(smooth.bankRad);
+        // Conventional moving horizon: its rotation is opposite to aircraft bank.
+        // Attitude signs must be checked against the actual DCS cockpit instrument.
+        const float sine = -std::sin(smooth.bankRad);
         const float cosine = std::cos(smooth.bankRad);
         const float centerY = static_cast<float>(cy) + offset;
         const float radius = 64.0f;
