@@ -1,4 +1,4 @@
-name: OpenXR Windows x64 (experimental)
+name: OpenXR Windows x64
 
 on:
   workflow_dispatch:
@@ -19,28 +19,37 @@ jobs:
     steps:
       - name: Checkout SCAF
         uses: actions/checkout@v4
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+
       - name: Configure MSBuild
         uses: microsoft/setup-msbuild@v2
+
       - name: Configure NuGet
         uses: NuGet/setup-nuget@v2
+
       - name: Verify protocol and source tools
         run: python -m unittest discover -s plugins/vr_hud/openxr/tests -v
+
       - name: Prepare pinned OpenXR template
         run: python plugins/vr_hud/openxr/tools/prepare_build.py
+
       - name: Restore template NuGet packages
         run: nuget restore plugins/vr_hud/openxr/vendor/OpenXR-Layer-Template/XR_APILAYER_NOVENDOR_template.sln -NonInteractive
+
       - name: Build OpenXR Release x64
         run: msbuild plugins/vr_hud/openxr/vendor/OpenXR-Layer-Template/XR_APILAYER_NOVENDOR_template.sln /m /p:Configuration=Release /p:Platform=x64 /verbosity:minimal
+
       - name: Package portable Windows layer
         run: python plugins/vr_hud/openxr/tools/make_release.py
-      - name: Publish CI artifact (not a GitHub Release)
+
+      - name: Publish CI artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SCAF-OpenXR-Windows-x64-VR006-UNVALIDATED
+          name: SCAF-OpenXR-Windows-x64
           path: |
             plugins/vr_hud/openxr/dist/releases/SCAF-OpenXR-Windows-x64.zip
             plugins/vr_hud/openxr/dist/releases/SCAF-OpenXR-Windows-x64.zip.sha256
