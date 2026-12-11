@@ -59,8 +59,9 @@ def session_started(metadata: dict) -> float:
 
 
 def associate_event(start_epoch: float, events: list[dict], *, window_seconds: int = 1800) -> tuple[dict | None, str]:
-    """Choose last recent launch, never silently resolve same-second ambiguity."""
-    candidates = [e for e in events if -2.0 <= start_epoch - e['epoch'] <= window_seconds]
+    """Choose a preceding launch; never match a launch from the session's future."""
+    # The hook stores seconds; the session timestamp has fractional seconds.
+    candidates = [e for e in events if 0 <= start_epoch - e['epoch'] <= window_seconds]
     if not candidates:
         return None, 'NO_MISSION_EVENT'
     latest = max(e['epoch'] for e in candidates)
@@ -102,11 +103,20 @@ def bind_session(session_dir: Path, *, events: list[dict] | None = None,
         mission = event['miz']
         source = 'DCS_HOOK'
     if not Path(mission).is_file():
-        return {'status': 'MIZ_INACCESSIBLE', 'source': source, 'miz': mission}
+        result = {'status': 'MIZ_INACCESSIBLE', 'source': source, 'miz': mission,
+                  'event_epoch': event['epoch'] if event else None,
+                  'event_line': event['number'] if event else None}
+        atomic_json(session_dir / 'mission_binding.json', result)
+        return result
     try:
         plan = extract_plan(Path(mission))
     except (OSError, ValueError, MissionReadError) as exc:
-        return {'status': 'PLAN_UNREADABLE', 'source': source, 'miz': mission, 'reason': str(exc)}
+        result = {'status': 'PLAN_UNREADABLE', 'source': source, 'miz': mission,
+                  'reason': str(exc),
+                  'event_epoch': event['epoch'] if event else None,
+                  'event_line': event['number'] if event else None}
+        atomic_json(session_dir / 'mission_binding.json', result)
+        return result
     chosen, status = choose_group(plan, str(meta.get('aircraft_type', '')), group)
     result = {'format': 'scaf.mission-binding.v1', 'status': status,
               'source': source, 'miz': mission, 'session_id': meta.get('session_id'),
@@ -132,13 +142,47 @@ def bind_session(session_dir: Path, *, events: list[dict] | None = None,
 
 
 def scan_sessions(sessions_dir: Path, **options: Any) -> list[dict]:
+    """Match one hook launch to at most one recorded session.
+
+    Previous matches are reserved before processing new sessions, including
+    matches for sessions that have already been processed in earlier loops.
+    """
     results = []
-    for metadata in sorted(sessions_dir.glob('*/metadata.json')):
+    metadata_files = list(sessions_dir.glob('*/metadata.json'))
+    consumed: set[tuple[int, int]] = set()
+
+    for metadata in metadata_files:
+        binding = metadata.parent / 'mission_binding.json'
+        if not binding.is_file():
+            continue
+        try:
+            previous = json.loads(binding.read_text(encoding='utf-8'))
+            if previous.get('source') == 'DCS_HOOK':
+                epoch, line = previous.get('event_epoch'), previous.get('event_line')
+                if type(epoch) is int and type(line) is int:
+                    consumed.add((epoch, line))
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+
+    def start_time(metadata: Path) -> float:
+        try:
+            return session_started(json.loads(metadata.read_text(encoding='utf-8')))
+        except (OSError, ValueError, TypeError, AttributeError):
+            return float('inf')
+
+    for metadata in sorted(metadata_files, key=lambda p: (start_time(p), str(p))):
         folder = metadata.parent
         if (folder / 'mission_binding.json').exists():
             continue
         try:
-            result = bind_session(folder, **options)
+            local_options = dict(options)
+            local_options['events'] = [e for e in options.get('events', [])
+                                       if (e['epoch'], e['number']) not in consumed]
+            result = bind_session(folder, **local_options)
+            if result.get('source') == 'DCS_HOOK':
+                epoch, line = result.get('event_epoch'), result.get('event_line')
+                if type(epoch) is int and type(line) is int:
+                    consumed.add((epoch, line))
             if result['status'] not in ('SESSION_NOT_CLOSED', 'NO_MISSION_EVENT'):
                 results.append({'session': str(folder), **result})
         except (OSError, ValueError, json.JSONDecodeError) as exc:

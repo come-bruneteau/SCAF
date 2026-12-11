@@ -1,0 +1,40 @@
+name: Mission Validator tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/mission_validator/**'
+      - 'core/**'
+      - 'tests/**'
+      - '.github/workflows/mission-validator-tests.yml'
+  pull_request:
+    paths:
+      - 'plugins/mission_validator/**'
+      - 'core/**'
+      - 'tests/**'
+      - '.github/workflows/mission-validator-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install test dependencies
+        run: |
+          python -m pip install -r core/networking/requirements.txt
+          python -m pip install -r plugins/flight_report/requirements.txt
+      - name: Test SCAF Core and Mission Validator
+        run: python -m unittest discover -s tests -v
+      - name: Test OpenXR protocol (Python)
+        run: python -m unittest discover -s plugins/vr_hud/openxr/tests -v
