@@ -1,0 +1,8 @@
+{
+  "mission": "ENSC-Mission Validator-Demo",
+  "rules": [
+    {"id": "ALTITUDE", "type": "altitude_range", "min": 1000, "max": 4000, "severity": "minor"},
+    {"id": "IAS", "type": "ias_range", "min": 100, "max": 260, "severity": "minor"},
+    {"id": "G", "type": "g_range", "min": -1, "max": 3, "severity": "major"}
+  ]
+}

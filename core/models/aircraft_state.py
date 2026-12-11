@@ -103,13 +103,19 @@ class AircraftState:
             raise TelemetryValidationError("aircraft.type: expected nonempty string")
         
         data = _mapping(packet["data"], "data")
-        _fields(data, {"speed_mps", "altitude_m", "fuel_internal_kg", "fuel_external_kg", "acceleration_g", "position"}, "data", {"attitude"})
+        _fields(data, {"speed_mps", "altitude_m", "fuel_internal_kg", "fuel_external_kg", "acceleration_g", "position"}, "data", {"attitude", "local_position"})
         attitude = data.get("attitude")
         if attitude is not None:
             attitude = _mapping(attitude, "attitude")
             _fields(attitude, {"pitch_rad", "bank_rad"}, "attitude")
             _number(attitude["pitch_rad"], "attitude.pitch_rad")
             _number(attitude["bank_rad"], "attitude.bank_rad")
+        local_position = data.get("local_position")
+        if local_position is not None:
+            local_position = _mapping(local_position, "local_position")
+            _fields(local_position, {"x_m", "y_m"}, "local_position")
+            _number(local_position["x_m"], "local_position.x_m")
+            _number(local_position["y_m"], "local_position.y_m")
         accel = _mapping(data["acceleration_g"], "acceleration_g")
         pos = _mapping(data["position"], "position")
         _fields(accel, {"x", "y", "z"}, "acceleration_g")

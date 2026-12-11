@@ -1,0 +1,6 @@
+{
+  "legs": [
+    {"altitude_m": {"min": 0, "max": 4000}, "ias_mps": {"min": 50, "max": 240}},
+    {"altitude_m": {"min": 0, "max": 4000}, "ias_mps": {"min": 50, "max": 240}}
+  ]
+}

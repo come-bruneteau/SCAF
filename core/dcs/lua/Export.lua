@@ -73,14 +73,17 @@ local function read_telemetry(time, self_data)
         '"speed_mps":%s,"altitude_m":%s,"fuel_internal_kg":%s,"fuel_external_kg":%s,' ..
         '"acceleration_g":{"x":%s,"y":%s,"z":%s},' ..
         '"position":{"lat_deg":%s,"lon_deg":%s,"alt_m":%s},' ..
-        '"attitude":{"pitch_rad":%s,"bank_rad":%s}}}',
+        '"attitude":{"pitch_rad":%s,"bank_rad":%s},' ..
+        '"local_position":{"x_m":%s,"y_m":%s}}}',
         sequence, json_number(time), json_string(self_data.Name),
         json_number(LoGetIndicatedAirSpeed()), json_number(LoGetAltitudeAboveSeaLevel()),
         json_number(engine and engine.fuel_internal), json_number(engine and engine.fuel_external),
         json_number(acceleration and acceleration.x), json_number(acceleration and acceleration.y),
         json_number(acceleration and acceleration.z),
         json_number(location.Lat), json_number(location.Long), json_number(location.Alt),
-        json_number(self_data.Pitch), json_number(self_data.Bank))
+        json_number(self_data.Pitch), json_number(self_data.Bank),
+        json_number(self_data.Position and self_data.Position.x),
+        json_number(self_data.Position and self_data.Position.z))
 end
 
 function LuaExportAfterNextFrame()
