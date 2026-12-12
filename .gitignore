@@ -5,3 +5,6 @@ data/*
 *.bak
 dist
 .env
+
+# Development tools
+tools/*
