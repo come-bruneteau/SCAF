@@ -13,6 +13,7 @@ SCAF extends Digital Combat Simulator (DCS World) with recorded and live flight 
 | Mission Validator | **Real-DCS positive and negative E2E tests passed** | Mission association, waypoint/order/radius verdicts, integrated PDF; no-plan behavior not yet fully qualified |
 | Native OpenXR VR HUD | Experimental Windows build | Native head-locked HUD tested with Quest 3; release/build details in OpenXR installation guide |
 | Desktop HUD / OpenKneeboard | Alternative prototype | Not required for the native OpenXR implementation |
+| **G-LOC visual-effect prototype** | **Experimental — desktop only** | Independent simulation-time engine, synthetic demo, offline 
 | Mission Automation | Planned | No functional implementation in this repository |
 | Reinforcement learning / multi-agent AI | Exploratory | Directory scaffolding only |
 
@@ -134,6 +135,37 @@ python -m plugins.vr_hud.openxr.bridge --demo
 ~~~
 
 **Do not install or activate an OpenXR API layer casually:** it can affect other OpenXR applications for the current Windows user. Consult [VR HUD](plugins/vr_hud/README.md) and [native OpenXR installation](plugins/vr_hud/openxr/INSTALLATION.md), and close DCS before installing or uninstalling it.
+
+## Experimental G-LOC visual-effect model
+
+An **independent, opt-in and desktop-testable** G-LOC-inspired visual model is available at [plugins/vr_hud/gloc/](plugins/vr_hud/gloc/). It maps sustained positive normal G to a normalized visual intensity with gradual accumulation and recovery. The onset/full-drive values are **illustrative**, not physiological or operational safety thresholds. The engine is **not yet connected to SHD3 or the native OpenXR renderer**; the previously validated VR HUD remains unchanged.
+
+~~~powershell
+# Run a synthetic G scenario (no VR or DCS)
+python -m plugins.vr_hud.gloc.demo --csv data/gloc-demo.csv
+
+# Optional desktop preview (requires Tkinter)
+python -m plugins.vr_hud.gloc.preview
+
+# Evaluate an existing SCAF flight recording
+python -m plugins.vr_hud.gloc.replay "data/sessions/SESSION_ID" --csv data/gloc-flight.csv
+
+# Dedicated tests
+python -m unittest discover -s tests -p "test_gloc.py" -v
+~~~
+
+See the [VR HUD README](plugins/vr_hud/README.md#experimental-g-loc-visual-effect-desktop-prototype) for model assumptions, reset behavior and explicit limitations. Future native rendering will be opt-in and require a separately qualified OpenXR integration and headset test.
+
+### Experimental live G-LOC preview (desktop-only)
+
+An optional G-load vignette model can now run with synthetic input or live local SCAF Core telemetry. It is not integrated into the stable OpenXR HUD and is not a physiological prediction.
+
+```powershell
+python -m plugins.vr_hud.gloc.preview
+python -m plugins.vr_hud.gloc.preview --live
+```
+
+In `--live` mode, start the SCAF Core and a DCS mission first. The effect disappears when telemetry becomes stale or unavailable. See [VR HUD documentation](plugins/vr_hud/README.md).
 
 ## Development
 
