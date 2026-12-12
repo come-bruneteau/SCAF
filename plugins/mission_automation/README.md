@@ -1,25 +1,20 @@
-# Plugin Name
+# Mission Automation (planned)
 
-## Objective
+This directory is reserved for collaborative development of aircraft and mission automation in DCS World. **There is currently no implemented or qualified automation plugin here.**
 
-## Architecture
+## Intended scope
 
-## Inputs
+Potential features include scripted waypoint navigation, aircraft and drone coordination, formations, and repeatable simulation exercises. This proposed functionality is separate from the already implemented Mission Validator, which evaluates flight records but does not control aircraft.
 
-## Outputs
+## Repository layout
 
-## DCS APIs used
+- `config/`: configuration placeholder.
+- `lua/src/`: Lua implementation placeholder.
+- `python/src/`: Python implementation placeholder.
+- `python/tests/`: test placeholder.
 
-## Installation
+## Proposed development process
 
-## Configuration
+Define the DCS scripting APIs, data ownership, expected input/output formats, operational boundaries and acceptance tests before implementation. Integration should reuse SCAF Core telemetry when appropriate while keeping aircraft-control functionality isolated from the recorder and validator.
 
-## Usage
-
-## Development
-
-## Testing
-
-## Known limitations
-
-## Roadmap
+No stable installation instructions, API contract, performance claims or validated results exist yet.
