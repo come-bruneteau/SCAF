@@ -1,8 +1,8 @@
 # Experimental AI Work
 
-This directory contains scaffolding for possible future SCAF research in reinforcement learning and multi-agent systems. **There are no trained or integrated AI features delivered here today.**
+This directory contains exploratory scaffolding for potential future SCAF research involving reinforcement learning and multi-agent systems. **There is no integrated or trained AI feature in the current SCAF release.**
 
-- [Reinforcement learning](reinforcement_learning/README.md): planned environments, models and training experiments.
-- [Multi-agent research](multi_agent/README.md): planned coordination experiments.
+- `reinforcement_learning/` — planned training experiments and model assets.
+- `multi_agent/` — planned coordination experiments.
 
-Any future implementation should document reproducibility, datasets, simulation-only safety boundaries, metrics and test coverage. Exploratory work must not be presented as a qualified DCS plugin.
+Future AI work should separate experimental results from validated DCS plugins, document reproducibility and data provenance, and add tests.
