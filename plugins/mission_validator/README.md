@@ -1,99 +1,105 @@
-# SCAF — Plugin `mission_validator`
+# Mission Validator
 
-Extension expérimentale séparée du HUD OpenXR stable. **Aucun commit ou tag Git n'est créé automatiquement.**
+Mission Validator links a recorded SCAF flight session to a DCS World .miz mission and evaluates its flight route. It is independent of the VR HUD and keeps deterministic, explainable outputs.
 
-## Contenu
+## Status
 
-- `plugins/mission_validator/cli.py` : inspection d'un `.miz`, validation des règles générales, génération de données synthétiques.
-- `plugins/mission_validator/navigation.py` : moteur d'analyse de route, waypoints et segments.
-- `plugins/mission_validator/navigation_cli.py` : interface de validation de navigation manuelle.
-- `plugins/mission_validator/mission_binding.py` : association de mission et session, mode `bind` et `watch`.
-- `core/dcs/lua/hooks/SCAF_Mission_Hook.lua` : enregistre chaque lancement de mission dans un journal utilisateur.
-- `tools/generate_navigation_demo.py` et `tools/apply_navigation_export.py` : tests et export de position locale DCS.
-- `tests/test_mission_validator.py`, `tests/test_navigation.py`, `tests/test_mission_binding.py` : tests unitaires.
+**Positive and negative end-to-end route tests passed in real DCS on December 12, 2026.**
 
-## Intégration dans une branche de travail
+- Positive test: Su-25T, four route points including departure, ordered and within 1,000 m, PASS.
+- Negative test: Su-25T, WP2 missed by ~2.95 km while the final point was visited out of order, FAIL.
+- In both cases: mission hook association MATCHED, telemetry recorded without missing packet sequences, one integrated French flight report produced.
+- **Not yet qualified exhaustively:** missing or unevaluable mission, multiple identical aircraft/groups, multiplayer path handling and all optional segment limits. This is not a tactical-objective/mission-success validator.
 
-1. Fermer DCS et les processus SCAF avant toute mise à jour.
-2. Sauvegarder le dépôt et examiner `git status` (conserver les modifications non committées).
-3. Décompresser l'archive dans le dépôt SCAF. Elle contient des versions nettoyées de certains fichiers préexistants : comparer les différences si ces fichiers ont été modifiés localement.
-4. Ne **pas** installer le hook Lua automatiquement depuis le ZIP ; suivre la procédure ci-dessous.
-5. Si les anciens noms existaient, retirer **après comparaison** :
-   - `plugins/mission_validator/mv002.py` (remplacé par `navigation_cli.py`)
-   - `tools/generate_mv002_demo.py` (remplacé par `generate_navigation_demo.py`)
-   - `tools/apply_mv002_export.py` (remplacé par `apply_navigation_export.py`)
-   - `tests/test_mv002.py` (remplacé par `test_navigation.py`)
-   - anciens guides d'installation comportant les numéros internes.
+## Files
 
-Les identifiants de protocole (`scaf.mission-plan.v1`, `scaf.navigation.v1`, etc.) sont conservés pour ne pas casser les fichiers déjà produits. Les noms de chantier ont été retirés du code/commentaires livrés.
+- mission_reader.py — safely reads .miz mission data; does not execute arbitrary .miz Lua.
+- validator.py and cli.py — generic recorded-flight rules and mission inspection.
+- navigation.py and navigation_cli.py — ordered waypoints, acceptance radius, optional leg limits.
+- mission_binding.py — associates a DCS launch event with a completed session, persists diagnostics and refreshes the common PDF.
+- core/dcs/lua/hooks/SCAF_Mission_Hook.lua — DCS user-profile launch journal.
+- core/dcs/lua/Export.lua — telemetry with local_position needed by route evaluation.
 
-## Tests hors ligne (CMD Windows)
+## Install / run without VR
 
-Depuis la racine du dépôt :
+From the repository root in Windows PowerShell:
 
-```cmd
+~~~powershell
+.\scripts\Install-SCAF.ps1
+~~~
+
+The installer copies the DCS hook and exporter to Saved Games/DCS/Scripts, preserving different existing files until explicit approval. It does not modify the DCS application install directory. Confirm the correct DCS user profile (DCS or DCS.openbeta).
+
+In two separate terminals:
+
+~~~powershell
+.\scripts\Start-SCAF.ps1 -Component Core
+~~~
+
+~~~powershell
+.\scripts\Start-SCAF.ps1 -Component MissionValidator
+~~~
+
+Start DCS in **2D** separately. DCS writes a launch record to Saved Games/DCS/Scripts/SCAF_mission_events.tsv. After the receiver closes the session, the watcher associates the most appropriate preceding launch and writes:
+
+~~~text
+data/sessions/<SESSION_ID>/
+  metadata.json
+  telemetry.jsonl
+  mission_binding.json
+  mission_plan.json
+  navigation_validation.json
+  report/flight_report.pdf
+~~~
+
+The report is shared with the Flight Report plugin. It includes a navigation verdict only when the flight plan can be evaluated; session completed=true **never** means navigation succeeded.
+
+## Manual import / binding
+
+~~~powershell
+python -m plugins.mission_validator.cli inspect "C:\path\mission.miz"
+python -m plugins.mission_validator.mission_binding bind "data/sessions/SESSION_ID" --miz "C:\path\mission.miz"
+~~~
+
+For missions with multiple flyable groups, pass the **exact group name**:
+
+~~~powershell
+python -m plugins.mission_validator.mission_binding bind "data/sessions/SESSION_ID" --miz "C:\path\mission.miz" --group "Aerial-1"
+~~~
+
+Independent route validation (after importing the plan):
+
+~~~powershell
+python -m plugins.mission_validator.navigation_cli "data/sessions/SESSION_ID" --plan "data/sessions/SESSION_ID/mission_plan.json" --radius 1000
+~~~
+
+Optional segment bounds may be supplied through --segments with plugins/mission_validator/segments.example.json. Generic rules can be checked with:
+
+~~~powershell
+python -m plugins.mission_validator.cli validate "data/sessions/SESSION_ID" --rules plugins/mission_validator/rules.example.json
+~~~
+
+## Verdict semantics
+
+- **PASS:** mandatory waypoints reached in order within the configured horizontal radius, and any explicitly configured segment constraints are met.
+- **FAIL:** measurable noncompliance, such as a skipped/out-of-order waypoint or violated configured bound.
+- **UNKNOWN:** route cannot be evaluated reliably, for example missing local_position on old sessions. Association failures may instead yield explicit status codes such as NO_MISSION_EVENT, MIZ_INACCESSIBLE, AMBIGUOUS_GROUP or NAVIGATION_ERROR.
+- Planned route speed in .miz is not necessarily indicated airspeed. Speed and altitude deltas at a waypoint are informational without explicit thresholds.
+- Minimum distances are calculated from sampled/interpolated telemetry, not certified exact aircraft tracks.
+
+## Safeguards and limitations
+
+- The watcher matches a preceding hook event using session timestamps, with a default 1,800-second window. A launch event is not reused for multiple sessions. Simultaneous/ambiguous launches are not guessed.
+- For multiple matching aircraft groups, select one explicitly instead of assuming a player identity.
+- Navigation uses DCS local terrain coordinates; latitude/longitude alone cannot replace local_position.
+- The journal may contain user-specific paths: do not commit it.
+- DCS mission editor or demonstration .miz guidance scripts are **not** part of the Mission Validator's validation engine.
+- Tactical objectives, DCS flags, weapon/payload mission success and real-world safety assessment are outside the validated scope.
+
+## Tests
+
+~~~powershell
 python -m unittest discover -s tests -v
-python tools\apply_navigation_export.py
-python tools\apply_navigation_export.py --apply
-python tools\generate_navigation_demo.py --out data\mission_validator\navigation-demo
-python -m plugins.mission_validator.navigation_cli data\mission_validator\navigation-demo --plan data\mission_validator\navigation-demo\mission_plan.json --radius 500
-```
+~~~
 
-L'outil d'export est idempotent et inspecte les points d'ancrage avant modification. Si l'export local était déjà appliqué, il ne doit pas créer un second champ de position. Il crée des `.navigation.bak` s'il modifie effectivement les sources. **Vérifier le diff avant de committer.**
-
-## Test manuel d'association sans DCS
-
-Une session enregistrée et clôturée possède `metadata.json` (`completed=true`) et `telemetry.jsonl`.
-
-```cmd
-python -m plugins.mission_validator.mission_binding bind "data\sessions\ID_SESSION" --miz "C:\chemin\ma-mission.miz"
-```
-
-Si la mission possède plusieurs groupes du même type d'avion :
-
-```cmd
-python -m plugins.mission_validator.mission_binding bind "data\sessions\ID_SESSION" --miz "C:\chemin\ma-mission.miz" --group "Nom exact du groupe"
-```
-
-Les fichiers `mission_binding.json`, `mission_plan.json` et, si possible, `navigation_validation.json` sont créés dans le dossier de session.
-
-Une association réussie n'implique pas que la route soit validée : `navigation_overall` peut être `FAIL` ou `UNKNOWN`. Les anciennes sessions sans `local_position` retournent `UNKNOWN` pour la navigation.
-
-## Détection automatique sur le PC de l'ENSC
-
-1. Installer le hook fourni dans `Saved Games\DCS\Scripts\Hooks\SCAF_Mission_Hook.lua`. Utiliser le dossier réel de profil DCS (parfois `DCS.openbeta`). Ne pas toucher au répertoire d'installation de DCS.
-2. Le hook écrit `Saved Games\DCS\Scripts\SCAF_mission_events.tsv` à chaque démarrage de simulation. Il ne fonctionne pas lorsque DCS est fermé.
-3. Démarrer le Core, le bridge et DCS comme d'habitude, puis lancer un **troisième processus** :
-
-```powershell
-$Repo = (Resolve-Path '.').Path
-$Events = Join-Path $env:USERPROFILE 'Saved Games\DCS\Scripts\SCAF_mission_events.tsv'
-Set-Location $Repo
-python -m plugins.mission_validator.mission_binding watch --events "$Events" --sessions-dir data/sessions --interval 1
-```
-
-4. Terminer un vol. Une fois la session déclarée `completed=true`, le processus de surveillance l'associe au lancement récent de mission et génère la validation de navigation.
-5. En cas d'ambiguïté entre plusieurs groupes `Client` du même avion, le processus ne choisit pas à la place du joueur. Utiliser `bind ... --group "Nom du groupe"` sur la session concernée.
-
-Ce mécanisme est **à qualifier dans DCS**. Les missions multijoueurs peuvent utiliser des chemins `.miz` temporaires ou inaccessibles. Le journal d'événements est local et peut contenir des chemins propres au poste : **ne jamais le committer**.
-
-### Limites
-
-- L'association repose sur l'heure de lancement et celle du début d'enregistrement de la session ; elle n'est pas encore une preuve d'identité cryptographique. Si deux démarrages ont lieu à la même seconde, un état `AMBIGUOUS_MISSION_EVENT` est retourné plutôt qu'une sélection arbitraire.
-- Fenêtre d'association de 30 minutes par défaut (modifiable via `--window-seconds`). Un vol démarré trop tard peut rester non associé.
-- La sélection automatique d'un groupe fonctionne uniquement s'il y a exactement un groupe pilotable correspondant au **type** d'avion ; elle ne permet pas de choisir automatiquement entre deux groupes avec le même type.
-- Les coordonnées DCS locales doivent être enregistrées via l'export de navigation. Les données GPS seules ne suffisent pas.
-- Le hook fourni remplace un ancien hook SCAF de même nom : sauvegarder les éventuelles modifications locales. Il ne fusionne pas automatiquement les callbacks d'autres hooks.
-- Le validateur analyse une trajectoire échantillonnée et ne remplace ni les objectifs/flags natifs de DCS ni une qualification de sécurité aérienne.
-- Cette livraison n'ajoute pas le lancement du watcher au script PowerShell principal, ni la validation tactique (option B).
-
-## Avant le commit
-
-```cmd
-git status --short
-git diff --check
-git diff --stat
-python -m unittest discover -s tests -v
-```
-
-Ne pas ajouter les fichiers d'enregistrement, les journaux utilisateur, les `.bak`, les dossiers `__pycache__`, ni les `.miz` tiers au dépôt. Conserver le tag `vr-1.0.0` inchangé.
+Tests for this component include test_mission_validator.py, test_navigation.py, test_mission_binding.py, test_mission_binding_safety.py and test_flight_plan_report.py. Preserve positive and negative real-flight records locally as qualification evidence; do not commit personal recordings or unrelated .miz content.
