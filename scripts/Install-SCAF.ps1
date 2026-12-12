@@ -93,7 +93,13 @@ if (-not $DcsExe) {
             (Join-Path $env:ProgramFiles 'Eagle Dynamics\DCS World\bin-mt\DCS.exe')
         )
         $found = $candidateExe | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-        if ($found) { $DcsExe = $found }
+        if (-not $found) {
+            $detect = Join-Path $RepoPath 'scripts\Find-SCAF-DCS.ps1'
+            if (Test-Path -LiteralPath $detect -PathType Leaf) {
+                $found = & $detect
+            }
+        }
+        if ($found) { $DcsExe = @($found)[0] }
     }
 }
 if ($DcsExe) { $DcsExe = Absolute $DcsExe; Required $DcsExe }
@@ -112,7 +118,11 @@ if (-not (Test-Path -LiteralPath $VenvPython -PathType Leaf)) {
     $baseExecutable = if (Test-Path -LiteralPath $basePython -PathType Leaf) {
         (Resolve-Path -LiteralPath $basePython).Path
     } else {
-        $cmd = Get-Command $basePython -CommandType Application -ErrorAction Stop
+        $cmd = Get-Command $basePython -CommandType Application -ErrorAction Stop |
+            Select-Object -First 1
+        if ($null -eq $cmd -or -not (Test-Path -LiteralPath $cmd.Source -PathType Leaf)) {
+            throw "No usable Python executable found for: $basePython"
+        }
         $cmd.Source
     }
     Say 'Creation environnement Python .venv...'
