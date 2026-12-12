@@ -87,7 +87,7 @@ def choose_group(plan: dict, aircraft_type: str, override: str | None = None) ->
 def bind_session(session_dir: Path, *, events: list[dict] | None = None,
                  manual_miz: Path | None = None, group: str | None = None,
                  segments: dict | None = None, radius_m: float = 1000.0,
-                 window_seconds: int = 1800) -> dict:
+                 window_seconds: int = 1800, refresh_report: bool = False) -> dict:
     """Create a persistent audit record and navigation verdict for a closed session."""
     meta = json.loads((session_dir / 'metadata.json').read_text(encoding='utf-8'))
     if meta.get('completed') is not True:
@@ -138,6 +138,14 @@ def bind_session(session_dir: Path, *, events: list[dict] | None = None,
         result['navigation_overall'] = navigation['overall']
         result['navigation_route_status'] = navigation['route_status']
     atomic_json(session_dir / 'mission_binding.json', result)
+    if refresh_report and result['status'] == 'MATCHED':
+        # One canonical PDF, enriched after navigation is available.
+        try:
+            from plugins.flight_report.python.src.generate_report import generate
+            generate(session_dir)
+        except Exception as exc:
+            result['report_refresh_error'] = str(exc)
+            atomic_json(session_dir / 'mission_binding.json', result)
     return result
 
 
@@ -176,6 +184,7 @@ def scan_sessions(sessions_dir: Path, **options: Any) -> list[dict]:
             continue
         try:
             local_options = dict(options)
+            local_options['refresh_report'] = True
             local_options['events'] = [e for e in options.get('events', [])
                                        if (e['epoch'], e['number']) not in consumed]
             result = bind_session(folder, **local_options)
@@ -212,7 +221,7 @@ def main() -> None:
             parser.error('radius and interval must be positive')
         if args.command == 'bind':
             result = bind_session(args.session, manual_miz=args.miz, group=args.group,
-                                  segments=segments, radius_m=args.radius)
+                                  segments=segments, radius_m=args.radius, refresh_report=True)
             print(json.dumps(result, indent=2, ensure_ascii=False))
             if result['status'] != 'MATCHED':
                 raise SystemExit(2)
