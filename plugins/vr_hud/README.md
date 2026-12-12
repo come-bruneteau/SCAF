@@ -1,52 +1,81 @@
 # SCAF VR HUD
 
-A head-locked **desktop HUD prototype** for replaying the SCAF flight telemetry already recorded by DCS. The application is intended for **OpenKneeboard Window Capture** tests in DCS / Quest 3. It is **not** a native OpenXR layer and **does not** yet render world-locked markers.
+SCAF has **two separate HUD implementations**:
 
-## Installation (Windows, from repository root)
+1. **Native OpenXR head-locked HUD** — experimental Windows API layer and Python bridge, demonstrated with Meta Quest 3. This is the native VR direction; it does not rely on OpenKneeboard.
+2. **Desktop / OpenKneeboard prototype** — Python desktop UI for recorded replay and live telemetry, useful for desktop inspection and window capture. This does not provide native world-locked symbols.
 
-```powershell
+## Native OpenXR path
+
+~~~text
+DCS Export.lua
+  UDP 50500 (general telemetry) -> SCAF Core -> WebSocket 50501
+  UDP 50503 (fast attitude) --------------------+
+                                                 v
+                                    Python OpenXR bridge
+                                             UDP 50502
+                                                 v
+                                    Native OpenXR API layer
+                                                 v
+                                         Head-locked HUD
+~~~
+
+Run the Core and bridge in separate shells:
+
+~~~powershell
+.\scripts\Start-SCAF.ps1 -Component Core
+.\scripts\Start-SCAF.ps1 -Component Bridge
+~~~
+
+For a synthetic bridge demonstration (no Core or DCS data):
+
+~~~powershell
+python -m plugins.vr_hud.openxr.bridge --demo
+~~~
+
+The bridge combines approximately 5 Hz general telemetry and ~60 Hz attitude packets when available; these are transport targets, not guaranteed displayed headset frame rates.
+
+The native layer is a separately built and installed Windows component. Read [OpenXR installation and deployment](openxr/INSTALLATION.md) **before** running the default All launcher or editing registry entries. Shut down DCS before installing/uninstalling the layer. The stable previously qualified VR release/tag is intentionally not changed by documentation updates.
+
+## Desktop / OpenKneeboard prototype
+
+Install its Python requirements:
+
+~~~powershell
 python -m pip install -r plugins/vr_hud/requirements.txt
-```
+~~~
 
-## Run
+Check a recorded session:
 
-Without Qt, verify the replay JSONL first:
+~~~powershell
+python -m plugins.vr_hud.python.src.main "data/sessions/SESSION_ID" --check
+~~~
 
-```powershell
-python -m plugins.vr_hud.python.src.main "data/sessions/YOUR_SESSION_ID" --check
-```
+Replay in a desktop window:
 
-Launch the standard, taskbar-visible **Window Capture** mode:
+~~~powershell
+python -m plugins.vr_hud.python.src.main "data/sessions/SESSION_ID"
+~~~
 
-```powershell
-python -m plugins.vr_hud.python.src.main "data/sessions/YOUR_SESSION_ID"
-```
+Live mode (requires SCAF Core):
 
-Other options: `--speed 1.5`, `--no-loop`, `--overlay` (transparent frameless desktop test; can be incompatible with Window Capture).
+~~~powershell
+python -m plugins.vr_hud.python.src.main --live
+~~~
 
-## Telemetry
+Desktop options include --speed, --no-loop and --overlay. OpenKneeboard Window Capture is optional for the desktop UI, not a prerequisite for native OpenXR.
 
-- indicated airspeed (`speed_mps`) converted to km/h
-- altitude above sea level (`altitude_m`) in meters
-- fuel internal + external (`fuel_internal_kg`, `fuel_external_kg`) in kg, **not a fuel percentage**
-- normal acceleration `acceleration_g.y` in G (verify against in-game instrument)
+## Measurements and limitations
 
-Missing fields are displayed as `--`; no value is fabricated. No network access or changes to `Export.lua` are needed.
+Displayed fields include indicated airspeed, altitude, fuel mass, normal G and (on native OpenXR path) pitch/bank and Mach where available. Missing or stale measurements should never be fabricated.
 
-## Testing without VR
+A native **head-locked** overlay is implemented; world-locked 3D navigation markers and the proposed G-LOC visual effect are not implemented or qualified. Native layer installation depends on local Windows/OpenXR policies and the correct runtime.
 
-```powershell
-python -m unittest discover -s tests -p "test_vr_hud_replay.py" -v
-```
+## Tests
 
-## Quest 3 / OpenKneeboard test checklist
+~~~powershell
+python -m unittest discover -s plugins/vr_hud/openxr/tests -v
+python -m unittest discover -s tests -v
+~~~
 
-1. Install OpenKneeboard from https://openkneeboard.com/.
-2. Keep this HUD window running and visible in the Windows taskbar; **do not use `--overlay` initially**.
-3. Add a **Window Capture** tab targeting **SCAF HUD — Window Capture**. Capture the client area if available.
-4. Verify the live-updating window *in OpenKneeboard on desktop* before launching DCS.
-5. Launch DCS in VR with Quest 3; set OpenKneeboard's VR API to OpenXR/Auto as appropriate.
-6. Check if the panel appears and updates in the headset, then adjust its size/position.
-7. If it does not appear, review https://openkneeboard.com/troubleshooting/steamvr-or-openxr/ and https://openkneeboard.com/troubleshooting/window-capture-compatibility/.
-
-**Limitations:** OpenKneeboard is an overlay/panel, not true head-locked optical HMD nor world-locked symbology. Window Capture may not update when the captured window is fully occluded. Capturing transparent frameless windows can fail. This build is replay only; live IPC is planned for a later iteration.
+This software is experimental and for simulation only.

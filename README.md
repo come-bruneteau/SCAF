@@ -1,465 +1,151 @@
-# SCAF — DCS Plugins
-
-**Flight Telemetry, Mission Analysis, Aircraft Automation & Virtual Reality**
-
-SCAF is an open-source project developed as part of a first-year engineering academic project at the **École Nationale Supérieure de Cognitique (ENSC)**, Bordeaux INP, France, during the 2026–2027 academic year.
-
-The project aims to extend **Digital Combat Simulator (DCS World)** through modular software components for real-time aircraft telemetry, post-flight analysis, mission planning, aircraft automation, and virtual reality.
-
-The architecture emphasizes **modularity, interoperability, maintainability, and reusability**, allowing future students and contributors to develop additional features independently.
-
-The project uses generic technologies and established standards whenever possible, including Lua, Python, UDP, WebSocket, and OpenXR.
-
----
-
-## Project Objectives
-
-SCAF focuses on four main areas:
-
-- **Flight Data Acquisition:** Collect and process aircraft telemetry in real time.
-- **Flight Analysis:** Record simulation sessions and generate detailed reports containing flight statistics, graphs, and trajectories.
-- **Mission Planning and Automation:** Analyze mission feasibility and explore automated aircraft and drone behaviors.
-- **Virtual Reality:** Develop an augmented flight information display compatible with VR headsets.
-
-The project also supports academic investigations into pilot performance, cognitive workload, and human–machine interaction.
-
-## Architecture
-
-SCAF follows a modular architecture built around a shared Python core.
-
-```text
-                       DCS World
-                           |
-                      Lua Export
-                           |
-                      UDP :50500
-                           |
-                           v
-                    SCAF Core
-                ┌──────────┴──────────┐
-                |                     |
-           Networking              Protocol
-                |                     |
-                └──────────┬──────────┘
-                           |
-                    Aircraft State
-                           |
-                       Dispatcher
-                           |
-              ┌────────────┼─────────────┐
-              |            |             |
-              v            v             v
-         Recording      Live Stream   Future Modules
-              |            |
-              v            v
-         Flight Report   WebSocket :50501
-              |            |
-              v            v
-         Graphs / PDF     VR HUD
-                           |
-                      OpenKneeboard
-                           |
-                         OpenXR
-                           |
-                       VR Headset
-```
-
-### SCAF Core
-
-The core provides the common infrastructure required by all plugins:
-
-- DCS telemetry acquisition through Lua
-- UDP message reception
-- JSON protocol validation
-- Aircraft state normalization
-- Message dispatching
-- Session recording and metadata management
-- Local WebSocket streaming
-- Aircraft-specific configurations
-
-All plugins should communicate through the core whenever possible instead of implementing their own DCS data acquisition systems.
-
-## Repository Structure
-
-```text
-SCAF/
-├── ai/
-│   ├── reinforcement_learning/
-│   └── multi_agent/
-│
-├── core/
-│   ├── aircraft/
-│   ├── dcs/
-│   │   └── lua/
-│   │       └── Export.lua
-│   ├── models/
-│   ├── networking/
-│   └── protocol/
-│
-├── plugins/
-│   ├── flight_report/
-│   ├── mission_automation/
-│   ├── mission_validator/
-│   └── vr_hud/
-│
-├── docs/
-├── examples/
-├── tests/
-├── tools/
-├── README.md
-└── LICENSE
-```
-
-Each plugin contains its own `README.md` explaining its architecture, installation, configuration, and usage.
-
-## Plugins
-
-### Flight Report
-
-**Status: Functional**
-
-The Flight Report plugin generates detailed reports from recorded DCS simulation sessions.
-
-Features include:
-
-- Flight duration and distance analysis
-- Airspeed and altitude statistics
-- Fuel consumption analysis
-- Normal G-force measurements
-- Flight trajectory visualization
-- CSV and JSON exports
-- Automatic PDF report generation
-
-The plugin operates independently of DCS by processing previously recorded sessions.
-
-**Documentation:** [Flight Report](plugins/flight_report/README.md)
-
-### VR HUD
-
-**Status: Windows and OpenKneeboard integration validated — headset testing pending**
-
-The VR HUD plugin provides an additional flight information interface.
-
-Currently implemented:
-
-- Real-time aircraft telemetry display
-- Recorded session playback
-- Local WebSocket communication
-- Configurable graphical interface
-- Windows window capture through OpenKneeboard
-- Automatic reconnection and stale-data handling
-
-Displayed information includes:
-
-- Airspeed
-- Altitude
-- Fuel
-- Normal G-force
-
-The target VR headset is the **Meta Quest 3**.
-
-Future developments include a hybrid display combining:
-
-- **Head-locked elements:** Information displayed relative to the pilot's head.
-- **World-locked elements:** Navigation markers and aircraft information associated with positions in the simulated world.
-
-The current implementation uses OpenKneeboard for VR window integration. Native head-locked rendering and world-locked 3D markers are not yet implemented.
-
-**Documentation:** [VR HUD](plugins/vr_hud/README.md)
-
-### Mission Validator
-
-**Status: Planned**
-
-The Mission Validator will analyze flight plans against measurable constraints.
-
-Planned capabilities include:
-
-- Fuel requirements and safety reserves
-- Flight range analysis
-- Aircraft-specific operational constraints
-- Route feasibility
-- G-force constraints
-- Payload and mission configuration checks
-
-The objective is to support mission preparation through deterministic analysis and explainable results.
-
-**Documentation:** [Mission Validator](plugins/mission_validator/README.md)
-
-### Mission Automation
-
-**Status: Planned — Separate collaborative development**
-
-The Mission Automation plugin will explore automated aircraft coordination using DCS scripting capabilities.
-
-Planned functionalities include:
-
-- Aircraft waypoint navigation
-- Formation coordination
-- Drone following behavior
-- Autonomous mission tasks
-- Multi-aircraft coordination
-
-Future research may explore reinforcement learning and multi-agent decision-making within the simulation environment.
-
-**Documentation:** [Mission Automation](plugins/mission_automation/README.md)
-
----
-
-## Requirements
-
-### Software
-
-| Component | Requirement |
-|---|---|
-| Operating system | Windows |
-| Flight simulator | DCS World (Steam or Standalone) |
-| Programming languages | Python 3, Lua |
-| Networking | Local UDP and WebSocket |
-| VR integration | OpenKneeboard and a compatible OpenXR runtime |
-| VR headset | Meta Quest 3 (current development target) |
-| Version control | Git |
-
-Python dependencies are managed separately for each component through its `requirements.txt` file.
-
-### Hardware
-
-- Computer capable of running DCS World
-- Keyboard and mouse or compatible flight controls
-- VR-ready PC and compatible headset for VR functionality
-
-A VR headset is **not required** for telemetry acquisition, session recording, or flight report generation.
-
-## Getting Started
-
-### 1. Clone the repository
-
-```bash
+# SCAF — DCS World Telemetry and Plugins
+
+**Open-source academic project | ENSC, Bordeaux INP | 2026–2027**
+
+SCAF extends Digital Combat Simulator (DCS World) with recorded and live flight telemetry, an explainable mission-route validator, PDF flight reports, and an experimental VR HUD. This repository is experimental software, **not an aviation safety or flight certification tool**.
+
+## Current status (December 2026)
+
+| Component | State | Evidence / boundary |
+| --- | --- | --- |
+| Lua telemetry exporter and Python Core | Implemented | UDP receiver, WebSocket streaming, session recording |
+| Flight Report | Implemented | Automatic French-language PDF and offline analysis |
+| Mission Validator | **Real-DCS positive and negative E2E tests passed** | Mission association, waypoint/order/radius verdicts, integrated PDF; no-plan behavior not yet fully qualified |
+| Native OpenXR VR HUD | Experimental Windows build | Native head-locked HUD tested with Quest 3; release/build details in OpenXR installation guide |
+| Desktop HUD / OpenKneeboard | Alternative prototype | Not required for the native OpenXR implementation |
+| Mission Automation | Planned | No functional implementation in this repository |
+| Reinforcement learning / multi-agent AI | Exploratory | Directory scaffolding only |
+
+The mission-validator E2E runs on December 12, 2026, covered a conforming Su-25T flight (PASS) and a flight that missed a waypoint (FAIL), both with automatically matched mission files and generated PDF reports. **The separate Lua guidance trigger in the demonstration .miz produced a script error; it is not a validated plugin feature.**
+
+## System overview
+
+~~~text
+DCS World
+  | Lua Export.lua (Saved Games/DCS/Scripts/)
+  | UDP 127.0.0.1:50500 — telemetry/session events (~5 Hz)
+  + UDP 127.0.0.1:50503 — high-rate attitude (~60 Hz) for native VR bridge
+  v
+SCAF Core — core/networking/receiver.py
+  | session metadata + telemetry.jsonl -> data/sessions/<SESSION_ID>/
+  | WebSocket ws://127.0.0.1:50501 -> native OpenXR bridge -> UDP 50502 -> OpenXR HUD
+  + automatic Flight Report -> report/flight_report.pdf
+
+DCS mission hook (Saved Games/DCS/Scripts/Hooks/)
+  -> Scripts/SCAF_mission_events.tsv
+  -> Mission Validator watcher
+  -> mission_binding.json + mission_plan.json + navigation_validation.json
+  -> refreshes the same report/flight_report.pdf
+~~~
+
+Mission Validator and Flight Report are separate Python components; **they produce one canonical PDF per flight session**, rather than competing reports. A completed session does not itself mean a flight plan passed.
+
+## Repository layout
+
+- core/ — DCS Lua exporter/hook, networking, data models, protocol schemas, aircraft profiles.
+- plugins/flight_report/ — statistics, graphs, CSV/JSON outputs, integrated PDF.
+- plugins/mission_validator/ — mission import, rules, route validation, automatic association.
+- plugins/vr_hud/ — desktop HUD and native OpenXR bridge, layer sources and build tools.
+- plugins/mission_automation/ — planned work.
+- ai/ — exploratory reinforcement learning and multi-agent placeholders.
+- scripts/ — Windows installation and launcher.
+- tests/ and .github/workflows/ — automated testing and CI.
+- data/sessions/ — locally generated flight data (do not commit).
+
+## Quick start: Windows, without VR
+
+Requirements: Windows, Python 3 (Python 3.13.1 used for the December 2026 real-DCS test), DCS World, and the dependencies declared in the component requirements files. A headset is **not** required for telemetry, validation, or reports.
+
+From a PowerShell terminal in the repository root:
+
+~~~powershell
 git clone https://github.com/come-bruneteau/SCAF.git
 cd SCAF
-```
+.\scripts\Install-SCAF.ps1
+~~~
 
-### 2. Install Python dependencies
+If PowerShell blocks unsigned scripts, review the script and, if permitted by your local policy, authorize it **only in the current terminal**:
 
-From the repository root:
+~~~powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\scripts\Install-SCAF.ps1
+~~~
 
-```powershell
-python -m pip install -r core/networking/requirements.txt
-python -m pip install -r plugins/flight_report/requirements.txt
-python -m pip install -r plugins/vr_hud/requirements.txt
-```
+The installer creates .venv, installs dependencies and copies Export.lua and the mission hook to the **DCS Saved Games profile**. It does not silently overwrite a different existing Export.lua. Compare or merge existing DCS customizations first; use -ReplaceExport only after reviewing a backup. A DCS installation in a nonstandard folder (for example Steam on drive E:) may not be auto-detected. Supply -DcsExe and -DcsProfile when needed; neither is necessary when starting DCS separately in 2D.
 
-### 3. Configure DCS
+**For a 2D test**, open two PowerShell windows:
 
-Install the Lua exporter in the DCS user scripts directory:
+~~~powershell
+# Window 1
+.\scripts\Start-SCAF.ps1 -Component Core
+~~~
 
-```text
-Saved Games/
-└── DCS/
-    └── Scripts/
-        └── Export.lua
-```
+~~~powershell
+# Window 2
+.\scripts\Start-SCAF.ps1 -Component MissionValidator
+~~~
 
-The source file is maintained at:
+Then launch DCS normally and fly a mission in an aircraft you own or one included free with DCS (for example Su-25T). The mission hook records launches; after the session closes, the watcher attempts to bind it to its .miz and assess the route.
 
-```text
-core/dcs/lua/Export.lua
-```
+The default launcher without -Component starts **All**, which requires a separately installed and enabled native OpenXR layer and launches DCS in VR. Do not use it for the 2D-only workflow.
 
-Copy the exporter into the appropriate DCS user directory.
+### Python-only commands
 
-If an `Export.lua` file already exists, integrate the SCAF code without overwriting existing third-party integrations.
-
-The default UDP endpoint is:
-
-```text
-127.0.0.1:50500
-```
-
-### 4. Start the SCAF Core
-
-```powershell
+~~~powershell
 python -m core.networking.receiver
-```
-
-The core receives DCS telemetry, processes packets, and records flight sessions.
-
-Its local WebSocket service is available at:
-
-```text
-ws://127.0.0.1:50501
-```
-
-### 5. Launch DCS
-
-Start a DCS mission using a supported aircraft.
-
-SCAF will begin receiving telemetry when the simulator exports valid aircraft data.
-
-## Flight Report Usage
-
-Recorded flight sessions are stored under:
-
-```text
-data/
-└── sessions/
-    └── SESSION_ID/
-        ├── metadata.json
-        └── telemetry.jsonl
-```
-
-To generate a flight report:
-
-```powershell
-python -m plugins.flight_report.python.src.generate_report "data/sessions/SESSION_ID"
-```
-
-The generated outputs include a PDF report, graphs, and exported session statistics.
-
-## VR HUD Usage
-
-### Replay Mode
-
-Replay data from a recorded DCS session:
-
-```powershell
-python -m plugins.vr_hud.python.src.main "data/sessions/SESSION_ID"
-```
-
-### Live Mode
-
-Start the SCAF Core first, then launch:
-
-```powershell
-python -m plugins.vr_hud.python.src.main --live
-```
-
-### OpenKneeboard Integration
-
-1. Start the SCAF HUD.
-2. Open OpenKneeboard.
-3. Add a Window Capture tab.
-4. Select the SCAF HUD window.
-5. Configure the VR placement and scaling.
-6. Launch DCS in VR with a compatible headset.
-
-OpenKneeboard capture has been validated on Windows. The complete Meta Quest 3 integration remains subject to headset testing.
-
----
-
-## Communication Protocol
-
-The project uses a versioned JSON telemetry protocol.
-
-```json
-{
-  "protocol": "scaf.telemetry",
-  "version": 1,
-  "type": "aircraft.state",
-  "sequence": 42,
-  "timestamp": 12.4,
-  "aircraft": {
-    "type": "Su-25T"
-  },
-  "data": {
-    "speed_mps": 125.8,
-    "altitude_m": 2400.0,
-    "fuel_internal_kg": 1800.0,
-    "acceleration_g": {
-      "x": 0.0,
-      "y": 1.0,
-      "z": 0.0
-    }
-  }
-}
-```
-
-*Example values are illustrative.*
-
-The protocol supports normalized units, optional measurements, aircraft identification, and message sequencing.
-
-Detailed documentation is available in `core/protocol/`.
-
-## Development and Testing
-
-The project uses Python's `unittest` framework for automated testing.
-
-Run the test suite from the repository root:
-
-```powershell
+python -m plugins.mission_validator.mission_binding watch --events "$env:USERPROFILE\Saved Games\DCS\Scripts\SCAF_mission_events.tsv" --sessions-dir data/sessions --interval 1
 python -m unittest discover -s tests -v
-```
+~~~
 
-Changes should be tested before being merged.
+## Session output and reports
 
-Recommended commit convention:
+~~~text
+data/sessions/<SESSION_ID>/
+  metadata.json
+  telemetry.jsonl
+  mission_binding.json         # only when association is recorded
+  mission_plan.json            # when a mission can be read/matched
+  navigation_validation.json  # when navigation can be evaluated
+  report/
+    flight_report.pdf          # canonical report
+    summary.json
+    telemetry.csv
+    ... PNG figures
+~~~
 
-```text
-feat: add a feature
-fix: correct a bug
-docs: update documentation
-refactor: improve code structure
-test: add or update tests
-chore: update project tooling
-```
+The report is in French. It distinguishes waypoint arrival order and distance from **informational** differences in planned route speed versus indicated airspeed (IAS) and altitude. No pass/fail limit is inferred from a target speed, altitude, or G value unless a limit was explicitly configured. If no flight plan is evaluable, no flight-plan success verdict should be shown; this edge case remains in the qualification backlog.
 
-## Project Roadmap
+Manual regeneration:
 
-| Component | Status |
-|---|---|
-| Lua → Python UDP bridge | Completed |
-| Real-time aircraft telemetry | Completed |
-| Centralized telemetry processing | Completed |
-| Flight session recording | Completed |
-| PDF flight reports | Completed |
-| VR HUD replay mode | Completed |
-| VR HUD live mode | Completed |
-| OpenKneeboard desktop capture | Completed |
-| Meta Quest 3 in-game verification | Pending |
-| Head-locked HUD | Planned |
-| World-locked markers | Planned |
-| Mission Validator | Planned |
-| Mission Automation | Planned |
-| Reinforcement learning | Exploratory |
+~~~powershell
+python -m plugins.flight_report.python.src.generate_report "data/sessions/SESSION_ID"
+~~~
 
-Status descriptions refer to the project's current development and testing progress, not production certification.
+See [Flight Report](plugins/flight_report/README.md) and [Mission Validator](plugins/mission_validator/README.md).
 
-## Academic Context
+## Native VR HUD
 
-SCAF is developed within the 2026–2027 multidisciplinary engineering project at ENSC.
+The Windows OpenXR layer provides a transparent head-locked in-headset HUD. The Python bridge reads general telemetry over WebSocket 50501 and high-rate attitude over UDP 50503, sending the HUD protocol over UDP 50502. It is separate from the desktop/OpenKneeboard prototype.
 
-The academic work combines:
+~~~powershell
+.\scripts\Start-SCAF.ps1 -Component Bridge
+# Optional synthetic bridge demo:
+python -m plugins.vr_hud.openxr.bridge --demo
+~~~
 
-- Flight simulation and pilot training
-- Software engineering
-- Human–computer interaction
-- Cognitive workload analysis
-- Experimental observation and evaluation
+**Do not install or activate an OpenXR API layer casually:** it can affect other OpenXR applications for the current Windows user. Consult [VR HUD](plugins/vr_hud/README.md) and [native OpenXR installation](plugins/vr_hud/openxr/INSTALLATION.md), and close DCS before installing or uninstalling it.
 
-The software components are intended to support measurable experimentation, reproducible analysis, and future development by other students.
+## Development
 
-## Contributing
+~~~powershell
+python -m unittest discover -s tests -v
+python -m unittest discover -s plugins/vr_hud/openxr/tests -v
+~~~
 
-Contributions are welcome.
+Run tests and inspect changes before committing. Keep local telemetry, .miz files, DCS launch journals, generated PDFs, credentials and build artifacts out of Git. The stable VR release/tag must not be retroactively rewritten by documentation work.
 
-When adding or modifying a plugin:
+## Project and license
 
-1. Follow the shared SCAF architecture.
-2. Prefer existing core services over duplicate implementations.
-3. Document the plugin in its own `README.md`.
-4. Include relevant tests.
-5. Maintain compatibility with the shared protocol.
+SCAF is a first-year ENSC engineering project at Bordeaux INP, France. Contributions should preserve modularity, support reproducible tests, and document validated versus experimental behavior. See the [MIT License](LICENSE).
 
-## License
-
-This project is distributed under the terms of the [MIT License](LICENSE).
-
-## Disclaimer
-
-SCAF is an independent academic and experimental project.
-
-It is not affiliated with or officially endorsed by Eagle Dynamics, Meta, Thales, or their respective partners.
-
-DCS World and the names of third-party products remain the property of their respective owners.
-
-The software is intended for simulation, research, and educational purposes. It is not designed or certified for real-world aircraft operation or safety-critical flight decisions.
+This independent project is not affiliated with or endorsed by Eagle Dynamics, Meta, or other third parties. DCS and third-party trademarks belong to their owners. Simulation and research use only.

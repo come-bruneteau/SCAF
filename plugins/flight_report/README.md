@@ -1,47 +1,52 @@
-# Flight Report Plugin
+# Flight Report
 
-Offline post-flight analysis for SCAF-DCS. Reads **unmodified** `telemetry.jsonl` produced by the central SCAF receiver and writes a PDF, figures, CSV and JSON summary.
+Flight Report analyzes SCAF recorded telemetry and produces a **single canonical, French-language PDF** per session. It also provides JSON/CSV data and figures. It can run offline, without DCS or VR.
 
-## Setup
+## Status
 
-From the repository root (Windows PowerShell):
+Implemented and exercised in real DCS on December 12, 2026 for both a successful route and a missed-waypoint route. The companion Mission Validator adds navigation diagnostics to the **same PDF**, not a second PDF.
 
-```powershell
+## Setup and usage
+
+From the repository root:
+
+~~~powershell
 python -m pip install -r plugins/flight_report/requirements.txt
-```
-
-## Generate a report
-
-```powershell
 python -m plugins.flight_report.python.src.generate_report "data/sessions/SESSION_ID"
-```
+~~~
+
+The receiver can generate the initial report automatically when a session closes; the Mission Validator watcher refreshes it when plan validation becomes available.
 
 Optional output directory:
 
-```powershell
+~~~powershell
 python -m plugins.flight_report.python.src.generate_report "data/sessions/SESSION_ID" --output-dir "data/reports/demo"
-```
+~~~
 
-Expected inputs in session directory:
+## Inputs and outputs
 
-- `telemetry.jsonl`: one JSON object per line, with `packet` and optionally `received_at_utc`; protocol `scaf.telemetry`, version `1`, type `aircraft.state`.
-- `metadata.json`: optional session metadata, including `completed`.
+Required: telemetry.jsonl with recorded scaf.telemetry v1 aircraft.state packets. Optional: metadata.json (including completed), mission_binding.json, mission_plan.json and navigation_validation.json.
 
-Outputs (under `SESSION/report/` by default):
+Default output under SESSION_ID/report/:
 
-- `flight_report.pdf`: summary and plots
-- `summary.json`: machine-readable summary and data-quality checks
-- `telemetry.csv`: flattened flight telemetry
-- `speed.png`, `altitude.png`, `fuel.png`, `g_force.png`, `track.png` (when data is available)
+- flight_report.pdf — flight statistics, quality checks, optional navigation results, graphs.
+- summary.json — machine-readable statistics and diagnostics.
+- telemetry.csv — flattened telemetry samples.
+- speed.png, altitude.png, fuel.png, g_force.png, track.png — when the corresponding measurements exist.
 
-## Notes and limitations
+## Interpretation
 
-- Works without DCS running; no network access required.
-- Data is evaluated against **simulation timestamps**; system receipt timestamps are preserved in CSV.
-- Speed is DCS *indicated* airspeed in m/s converted to km/h for display.
-- "Normal G" uses the exported acceleration **Y** component; cross-check with cockpit instrumentation before treating it as verified.
-- Track is a latitude/longitude ground trace, not a cartographic basemap or a full 3-D flight path.
-- The computed ground distance is an estimate based on valid, plausible adjacent coordinates, not a certified flown distance.
-- No flight safety score, stall threshold, or aircraft-dependent limits are invented.
-- Incomplete sessions are explicitly marked as incomplete. Malformed JSONL lines are skipped and counted.
-- The `data/sessions` folder should remain excluded from Git.
+- DCS airspeed is **indicated airspeed**; values are converted from m/s to km/h for the PDF.
+- Normal G is taken from acceleration_g.y, subject to in-cockpit verification.
+- Distance traveled is a sampled geographic approximation. The track is a geographic plot, not a basemap or 3D trajectory.
+- Navigation comparisons report minimum horizontal distance, allowed radius, altitude delta, and IAS versus route speed. A route-speed target is **not automatically an IAS limit**; altitude/G limits require an explicit configured rule.
+- The flight-plan verdict is only relevant for a matched, evaluable mission. A closed session is not evidence that the route was completed.
+- Bad/missing packets are reported, not silently invented; incomplete sessions are clearly marked.
+
+## Tests and privacy
+
+~~~powershell
+python -m unittest discover -s tests -v
+~~~
+
+Keep data/sessions/, flight reports, and any private DCS mission paths out of source control. The tool is for simulated research and experimentation, not operational flight safety judgments.
