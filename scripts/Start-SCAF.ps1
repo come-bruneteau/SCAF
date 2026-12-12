@@ -67,8 +67,14 @@ Assert-File (Join-Path $RepoPath "plugins\mission_validator\mission_binding.py")
 if (Test-Path -LiteralPath $Python -PathType Leaf) {
     $PythonExe = (Resolve-Path -LiteralPath $Python).Path
 } else {
-    $PythonCommand = Get-Command $Python -CommandType Application -ErrorAction Stop
+    $PythonCommand = Get-Command $Python -CommandType Application -ErrorAction Stop |
+    Select-Object -First 1
+
     $PythonExe = $PythonCommand.Source
+
+    if (-not (Test-Path -LiteralPath $PythonExe -PathType Leaf)) {
+        throw "Python executable not found: $PythonExe"
+    }
 }
 
 if ($Component -ne "All") {
